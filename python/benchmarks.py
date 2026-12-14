@@ -1,0 +1,176 @@
+"""The NumPy and Apache Arrow (pyarrow.compute) sides of the benchmarks, each written the
+way its documentation would have it, on the same data as unison/benchmarks.md and timed the
+same way: untimed for 2 s, then until about 20 million elements have gone by (at least 4
+times).
+
+    python3 python/benchmarks.py           # a readable report
+    python3 python/benchmarks.py --json    # what scripts/regenerate.py reads
+"""
+
+import json
+import sys
+import time
+
+import numpy as np
+import pyarrow as pa
+import pyarrow.compute as pc
+
+
+def x_of(i):
+    return ((i * 7919) % 1000003).astype(np.float64) / 1000003.0
+
+
+# The data
+
+n = 10_000_000
+idx = np.arange(n, dtype=np.uint64)
+x = x_of(idx)
+y = x_of(idx + 12345)
+small = x_of(np.arange(1000, dtype=np.uint64))
+
+# a million rows of 1 to 20 elements: where each starts, and each element's row
+r = 1_000_000
+lengths = (np.arange(r, dtype=np.int64) * 37) % 20 + 1
+starts = np.zeros(r + 1, dtype=np.int64)
+np.cumsum(lengths, out=starts[1:])
+m = int(starts[-1])
+vals = x_of(np.arange(m, dtype=np.uint64))
+cols = (np.arange(m, dtype=np.int64) * 7919) % r
+v = x_of(np.arange(r, dtype=np.uint64) + 777)
+row_of = np.repeat(np.arange(r), lengths)
+lengths_f = lengths.astype(np.float64)
+
+x_a, y_a, small_a = pa.array(x), pa.array(y), pa.array(small)
+vals_a, cols_a, v_a = pa.array(vals), pa.array(cols), pa.array(v)
+rows_a = pa.ListArray.from_arrays(pa.array(starts.astype(np.int32)), vals_a)
+row_of_a = pa.array(row_of)
+
+
+# The benchmarks: NumPy
+
+
+def np_filter_map_sum(a):
+    s = a[a > 0.5]
+    t = s * 3.0 + 1.0
+    return float((t * t).sum())
+
+
+def np_dot(a, b):
+    return float(np.dot(a, b))
+
+
+def np_min_max_sum(a):
+    return (float(a.min()), float(a.max()), float(a.sum()))
+
+
+def np_row_variances():
+    sums = np.bincount(row_of, weights=vals, minlength=r)
+    means = sums / lengths_f
+    d = vals - means[row_of]
+    return float((np.bincount(row_of, weights=d * d, minlength=r) / lengths_f).sum())
+
+
+def np_csr_times_vector():
+    return float(np.bincount(row_of, weights=vals * v[cols], minlength=r).sum())
+
+
+def py_ema(a):
+    # NumPy has no vectorized form of this recurrence: a loop over the elements
+    s = 0.0
+    for e in a.tolist():
+        s = s * 0.99 + e * 0.01
+    return s
+
+
+def np_count_until(bound, a):
+    return int(np.searchsorted(np.cumsum(a), bound, side="right")) + 1
+
+
+# The benchmarks: Arrow
+
+
+def pa_filter_map_sum(a):
+    s = pc.filter(a, pc.greater(a, 0.5))
+    t = pc.add(pc.multiply(s, 3.0), 1.0)
+    return pc.sum(pc.multiply(t, t)).as_py()
+
+
+def pa_dot(a, b):
+    return pc.sum(pc.multiply(a, b)).as_py()
+
+
+def pa_min_max_sum(a):
+    mm = pc.min_max(a)
+    return (mm["min"].as_py(), mm["max"].as_py(), pc.sum(a).as_py())
+
+
+def pa_row_variances():
+    t = pa.table({"r": pc.list_parent_indices(rows_a), "v": pc.list_flatten(rows_a)})
+    g = t.group_by("r").aggregate([("v", "variance", pc.VarianceOptions(ddof=0))])
+    return pc.sum(g["v_variance"]).as_py()
+
+
+def pa_csr_times_vector():
+    t = pa.table({"r": row_of_a, "p": pc.multiply(vals_a, pc.take(v_a, cols_a))})
+    return pc.sum(t.group_by("r").aggregate([("p", "sum")])["p_sum"]).as_py()
+
+
+def pa_count_until(bound, a):
+    c = pc.cumulative_sum(a)
+    return pc.index(pc.greater(c, bound), True).as_py() + 1
+
+
+# The harness
+
+
+def bench(elements, act):
+    """Nanoseconds per run, and the result."""
+    reps = max(4, 20_000_000 // elements)
+    value = act()
+    w0 = time.perf_counter()
+    while time.perf_counter() - w0 < 2.0:
+        act()
+    t0 = time.perf_counter_ns()
+    for _ in range(reps):
+        act()
+    t1 = time.perf_counter_ns()
+    return (t1 - t0) // reps, value
+
+
+# key: (elements, NumPy, Arrow)
+benchmarks = {
+    "filter-map-sum-10M": (n, lambda: np_filter_map_sum(x), lambda: pa_filter_map_sum(x_a)),
+    "filter-map-sum-1000": (1000, lambda: np_filter_map_sum(small), lambda: pa_filter_map_sum(small_a)),
+    "dot": (n, lambda: np_dot(x, y), lambda: pa_dot(x_a, y_a)),
+    "min-max-sum": (n, lambda: np_min_max_sum(x), lambda: pa_min_max_sum(x_a)),
+    "row-variance": (m, np_row_variances, pa_row_variances),
+    "csr": (m, np_csr_times_vector, pa_csr_times_vector),
+    "ema": (n, lambda: py_ema(x), None),
+    "count-until": (n, lambda: np_count_until(50000.0, x), lambda: pa_count_until(50000.0, x_a)),
+}
+
+
+def main():
+    as_json = "--json" in sys.argv[1:]
+    out = {
+        "versions": {"python": sys.version.split()[0], "numpy": np.__version__, "pyarrow": pa.__version__},
+        "results": {},
+    }
+    if not as_json:
+        print(f"numpy {np.__version__}, pyarrow {pa.__version__}")
+    for key, (elements, f_np, f_pa) in benchmarks.items():
+        row = {}
+        for lib, f in (("numpy", f_np), ("arrow", f_pa)):
+            if f is None:
+                continue
+            ns, value = bench(elements, f)
+            row[lib] = {"ns": ns, "value": value}
+            if not as_json:
+                print(f"{key:22} {lib:6} {ns:>14,} ns  {value}", flush=True)
+        out["results"][key] = row
+    if as_json:
+        print(json.dumps(out, indent=2))
+
+
+if __name__ == "__main__":
+    main()
