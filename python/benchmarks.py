@@ -1,7 +1,6 @@
 """The NumPy and Apache Arrow (pyarrow.compute) sides of the benchmarks, each written the
 way its documentation would have it, on the same data as unison/benchmarks.md and timed the
-same way: untimed for 2 s, then until about 20 million elements have gone by (at least 4
-times).
+same way: untimed for 2 s, then at least 4 times and for at least 1 s.
 
     python3 python/benchmarks.py           # a readable report
     python3 python/benchmarks.py --json    # what scripts/regenerate.py reads
@@ -130,11 +129,15 @@ def bench(elements, act):
     w0 = time.perf_counter()
     while time.perf_counter() - w0 < 2.0:
         act()
-    t0 = time.perf_counter_ns()
-    for _ in range(reps):
-        act()
-    t1 = time.perf_counter_ns()
-    return (t1 - t0) // reps, value
+    # reps times, doubled until that takes at least a second
+    while True:
+        t0 = time.perf_counter_ns()
+        for _ in range(reps):
+            act()
+        t = time.perf_counter_ns() - t0
+        if t >= 1_000_000_000:
+            return t // reps, value
+        reps *= 2
 
 
 # key: (elements, NumPy, Arrow)

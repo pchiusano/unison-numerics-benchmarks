@@ -1,8 +1,7 @@
 # Unison `Loop` benchmarks
 
 The Unison side of the benchmarks: each one is a definition below, run by `bench` (untimed
-for 2 s, so that the JIT has compiled it, then until about 20 million elements have gone by,
-at least 4 times). The result of `run results` is one line per benchmark,
+for 2 s, so that the JIT has compiled it, then at least 4 times and for at least 1 s). The result of `run results` is one line per benchmark,
 `key|nanoseconds per run|result`, which `scripts/regenerate.py` reads.
 
 Needs a build of `unison` with `Loop` (the `numerics` branch of [pchiusano/unison](https://github.com/pchiusano/unison/tree/numerics)), run with
@@ -19,11 +18,11 @@ scratch/main> builtins.mergeio
 ```
 
 ``` unison :hide
-use Nat + * /
 use Universal < > <= >= ==
 
 Loop.range : Nat -> Nat -> Loop p (Nest One) Nat
 Loop.range start stop =
+  use Nat +
   fromZero = Loop.expand (Loop.scalar (Nat.drop stop start))
   if start == 0 then fromZero else Loop.map (i -> i + start) fromZero
 
@@ -40,24 +39,29 @@ Loop.run l = match Loop.runOptional l with
 -- the sum of (3x + 1)^2 over the elements greater than 0.5
 filterMapSum : PrimitiveArray Float ->{Exception} Float
 filterMapSum x =
+  use Float * +
   kept = Loop.filter (e -> Float.gt e 0.5) (Loop.fromArray x)
-  Loop.run (Loop.reduce 0.0 (Float.+) (Loop.map (e -> (e Float.* 3.0 Float.+ 1.0) Float.* (e Float.* 3.0 Float.+ 1.0)) kept))
+  Loop.run (Loop.reduce 0.0 (+) (Loop.map (e -> (e * 3.0 + 1.0) * (e * 3.0 + 1.0)) kept))
 
 dot : PrimitiveArray Float -> PrimitiveArray Float ->{Exception} Float
-dot x y = Loop.run (Loop.reduce 0.0 (Float.+) (Loop.zipWith (Float.*) (Loop.fromArray x) (Loop.fromArray y)))
+dot x y =
+  use Float * +
+  Loop.run (Loop.reduce 0.0 (+) (Loop.zipWith (*) (Loop.fromArray x) (Loop.fromArray y)))
 
 -- one pass, a reduce of a triple. (Float.lt and Float.gt: IEEE comparisons, as NumPy's.
 -- Universal.< is a total order of Floats, with NaNs and the two zeros in places of their
 -- own, which takes a few more steps)
 minMaxSum : PrimitiveArray Float ->{Exception} (Float, Float, Float)
 minMaxSum x =
+  use Float +
   step = cases
-    (a, b, c), (d, e, f) -> (if Float.lt d a then d else a, if Float.gt e b then e else b, c Float.+ f)
+    (a, b, c), (d, e, f) -> (if Float.lt d a then d else a, if Float.gt e b then e else b, c + f)
   Loop.run (Loop.reduce (1.0e300, -1.0e300, 0.0) step (Loop.map (e -> (e, e, e)) (Loop.fromArray x)))
 
 -- the rows of an array, by where each starts (and, last, where the last ends)
 rowsOf : PrimitiveArray Nat -> PrimitiveArray a -> Loop p (Nest (Nest One)) a
 rowsOf starts vals =
+  use Nat +
   r = Loop.range 0 (Nat.drop (PrimitiveArray.size starts) 1)
   s = Loop.read starts r
   js = Loop.expand (Loop.zipWith Nat.drop (Loop.read starts (Loop.map Nat.increment r)) s)
@@ -66,38 +70,46 @@ rowsOf starts vals =
 -- each row's variance (of its elements about its mean)
 variance : Loop p (Nest d) Float -> Loop p d Float
 variance l =
-  n = Loop.reduce 0.0 (Float.+) (Loop.map (_ -> 1.0) l)
-  m = Loop.zipWith (Float./) (Loop.reduce 0.0 (Float.+) l) n
-  d = Loop.zipWith (e mu -> (e Float.- mu) Float.* (e Float.- mu)) l (Loop.broadcast m l)
-  Loop.zipWith (Float./) (Loop.reduce 0.0 (Float.+) d) n
+  use Float * + - /
+  n = Loop.reduce 0.0 (+) (Loop.map (_ -> 1.0) l)
+  m = Loop.zipWith (/) (Loop.reduce 0.0 (+) l) n
+  d = Loop.zipWith (e mu -> (e - mu) * (e - mu)) l (Loop.broadcast m l)
+  Loop.zipWith (/) (Loop.reduce 0.0 (+) d) n
 
 -- the variance of each row, summed
 rowVariances : PrimitiveArray Nat -> PrimitiveArray Float ->{Exception} Float
-rowVariances starts vals = Loop.run (Loop.reduce 0.0 (Float.+) (variance (rowsOf starts vals)))
+rowVariances starts vals =
+  use Float +
+  Loop.run (Loop.reduce 0.0 (+) (variance (rowsOf starts vals)))
 
 -- a sparse matrix (compressed rows: where each row starts, its values and their columns)
 -- times a vector, the result summed
 csrTimesVector : PrimitiveArray Nat -> PrimitiveArray Float -> PrimitiveArray Nat -> PrimitiveArray Float ->{Exception} Float
 csrTimesVector starts vals cols v =
-  products = Loop.zipWith (Float.*) (rowsOf starts vals) (Loop.read v (rowsOf starts cols))
-  Loop.run (Loop.reduce 0.0 (Float.+) (Loop.reduce 0.0 (Float.+) products))
+  use Float * +
+  products = Loop.zipWith (*) (rowsOf starts vals) (Loop.read v (rowsOf starts cols))
+  Loop.run (Loop.reduce 0.0 (+) (Loop.reduce 0.0 (+) products))
 
 -- an exponential moving average: a fold of any function
 ema : PrimitiveArray Float ->{Exception} Float
-ema x = Loop.run (Loop.fold 0.0 (s e -> s Float.* 0.99 Float.+ e Float.* 0.01) (Loop.fromArray x))
+ema x =
+  use Float * +
+  Loop.run (Loop.fold 0.0 (s e -> s * 0.99 + e * 0.01) (Loop.fromArray x))
 
 -- how many elements until the running sum passes a bound: the loop stops there
 countUntil : Float -> PrimitiveArray Float ->{Exception} Nat
 countUntil bound x =
   through = Loop.takeThrough (s -> Float.gt s bound) (Loop.scanLeft 0.0 (Float.+) (Loop.fromArray x))
-  Loop.run (Loop.reduce 0 (+) (Loop.map (_ -> 1) through))
+  Loop.run (Loop.reduce 0 (Nat.+) (Loop.map (_ -> 1) through))
 
 -- The harness
 
 now : '{IO} Nat
-now = do match Clock.internals.monotonic () with
-  Right t -> Int.truncate0 (Clock.internals.sec t) * 1000000000 + Clock.internals.nsec t
-  Left _ -> 0
+now = do
+  use Nat * +
+  match Clock.internals.monotonic () with
+    Right t -> Int.truncate0 (Clock.internals.sec t) * 1000000000 + Clock.internals.nsec t
+    Left _ -> 0
 
 repeat : Nat -> '{g} () ->{g} ()
 repeat n act = if n == 0 then () else
@@ -108,6 +120,8 @@ repeat n act = if n == 0 then () else
 -- timing (the text of a Float takes longer than a small run)
 bench : Text -> Nat -> (a -> Text) -> '{IO, Exception} a ->{IO, Exception} Text
 bench key elements shown act =
+  use Nat /
+  use Text ++
   r = 20000000 / elements
   reps = if r < 4 then 4 else r
   value = shown act()
@@ -117,12 +131,15 @@ bench key elements shown act =
       warm ()
     else ()
   warm ()
-  t0 = now()
-  repeat reps do
-    _ = act()
-    ()
-  t1 = now()
-  key Text.++ "|" Text.++ Nat.toText (Nat.drop t1 t0 / reps) Text.++ "|" Text.++ value
+  -- runs `reps` times, doubled until that takes at least a second
+  measure k =
+    t0 = now()
+    repeat k do
+      _ = act()
+      ()
+    t = Nat.drop now() t0
+    if t < 1000000000 then measure (k Nat.* 2) else t / k
+  key ++ "|" ++ Nat.toText (measure reps) ++ "|" ++ value
 
 floatsBy : Nat -> (Nat -> Float) ->{IO, Exception} PrimitiveArray Float
 floatsBy n f = MutablePrimitiveArray.freeze (Loop.Sink.run (Loop.Sink.collect MutablePrimitiveArray.Floats.IO.new (Loop.map f (Loop.range 0 n))))
@@ -131,11 +148,12 @@ natsBy : Nat -> (Nat -> Nat) ->{IO, Exception} PrimitiveArray Nat
 natsBy n f = MutablePrimitiveArray.freeze (Loop.Sink.run (Loop.Sink.collect MutablePrimitiveArray.Nats.IO.new (Loop.map f (Loop.range 0 n))))
 
 xOf : Nat -> Float
-xOf i = Nat.toFloat (Nat.mod (i * 7919) 1000003) Float./ 1000003.0
+xOf i = Nat.toFloat (Nat.mod (i Nat.* 7919) 1000003) Float./ 1000003.0
 
 -- where each of r rows starts (and, last, where they end), each row of 1 to 20 elements
 rowStarts : Nat ->{IO, Exception} PrimitiveArray Nat
 rowStarts r =
+  use Nat * +
   a = MutablePrimitiveArray.Nats.IO.new (r + 1)
   go i at = if i > r then () else
     MutablePrimitiveArray.write a i at
@@ -145,6 +163,8 @@ rowStarts r =
 
 results : '{IO, Exception} [Text]
 results = do
+  use Nat * +
+  use Text ++
   n = 10000000
   x = floatsBy n xOf
   y = floatsBy n (i -> xOf (i + 12345))
@@ -161,7 +181,7 @@ results = do
   [ bench "filter-map-sum-10M" n f do filterMapSum x,
     bench "filter-map-sum-1000" 1000 f do filterMapSum small,
     bench "dot" n f do dot x y,
-    bench "min-max-sum" n (cases (a, b, c) -> f a Text.++ " " Text.++ f b Text.++ " " Text.++ f c) do minMaxSum x,
+    bench "min-max-sum" n (cases (a, b, c) -> f a ++ " " ++ f b ++ " " ++ f c) do minMaxSum x,
     bench "row-variance" m f do rowVariances starts vals,
     bench "csr" m f do csrTimesVector starts vals cols v,
     bench "ema" n f do ema x,
