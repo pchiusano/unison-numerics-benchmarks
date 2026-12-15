@@ -12,7 +12,7 @@ calls a library written for that one operation, for comparison.
 ## Results
 
 Each cell is a run's time as a multiple of the fastest of the three (1x, in bold), and
-links to the code that ran; the last column is the fastest time.
+links to the code that ran; the last column is the fastest time. So 1x is the fastest time, and 2x means that column took twice as long as the fastest time for that row.
 
 <!-- machine:start -->
 Apple M6, Darwin 27.2.0; a build of `unison` with `Loop` ([6e3714483](https://github.com/pchiusano/unison/commit/6e37144837c26049496b12c0171223bcf4172aee)) with `UNISON_JIT=on`; Python 3.15.2, NumPy 2.5.5, pyarrow 26.0.1. One thread everywhere.
