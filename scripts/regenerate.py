@@ -41,10 +41,12 @@ ROWS = [
     ("row-variance", "variance of each of 1M ragged rows, summed", "rowVariances", "np_row_variances", "pa_row_variances"),
     ("csr", "sparse matrix (CSR) times a vector, summed", "csrTimesVector", "np_csr_times_vector", "pa_csr_times_vector"),
     ("ema", "exponential moving average (`foldLeft`, 10M)", "ema", "py_ema", None),
+    ("ema-fold", "the same, as a `fold` of affine maps (10M)", "emaFold", "py_ema", None),
     ("count-until", "elements until the running sum passes 50,000 (10M)", "countUntil", "np_count_until", "pa_count_until"),
 ]
 # cells with a note after them
-NOTES = {("ema", "numpy"): "a Python loop: NumPy has no vectorized form of this recurrence"}
+EMA_NOTE = "a Python loop: NumPy has no vectorized form of this recurrence"
+NOTES = {("ema", "numpy"): EMA_NOTE, ("ema-fold", "numpy"): EMA_NOTE}
 COLUMNS = [("unison", "Unison `Loop`"), ("numpy", "NumPy"), ("arrow", "Arrow")]
 
 
@@ -136,8 +138,9 @@ def table(results):
             path = UNISON_FILE if lib == "unison" else PYTHON_FILE
             cell = f"[{show_ratio(times[lib] / fastest)}]({link(path, name)})"
             if (key, lib) in NOTES:
-                notes.append(NOTES[(key, lib)])
-                cell += f" <sup>{len(notes)}</sup>"
+                if NOTES[(key, lib)] not in notes:
+                    notes.append(NOTES[(key, lib)])
+                cell += f" <sup>{notes.index(NOTES[(key, lib)]) + 1}</sup>"
             if not agree(results[lib][key]["value"], results["unison"][key]["value"]):
                 cell += " (a different result!)"
             if times[lib] == fastest:

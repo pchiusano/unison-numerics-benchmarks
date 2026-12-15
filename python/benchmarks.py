@@ -149,6 +149,8 @@ benchmarks = {
     "row-variance": (m, np_row_variances, pa_row_variances),
     "csr": (m, np_csr_times_vector, pa_csr_times_vector),
     "ema": (n, lambda: py_ema(x), None),
+    # (the same recurrence: NumPy has no form of it as a fold of affine maps)
+    "ema-fold": (n, lambda: py_ema(x), None),
     "count-until": (n, lambda: np_count_until(50000.0, x), lambda: pa_count_until(50000.0, x_a)),
 }
 

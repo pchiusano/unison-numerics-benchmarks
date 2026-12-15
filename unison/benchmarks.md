@@ -96,6 +96,16 @@ ema x =
   use Float * +
   Loop.run (Loop.foldLeft 0.0 (s e -> s * 0.99 + e * 0.01) (Loop.fromArray x))
 
+-- the same, as a fold of the steps' affine maps: (a, b) is s -> a s + b, and maps
+-- compose in order. Composition is associative, so it is a Loop.fold, which combines
+-- each block of 8 as a tree and carries the running value once per block
+emaFold : PrimitiveArray Float ->{Exception} Float
+emaFold x =
+  use Float * +
+  compose = cases (a1, b1), (a2, b2) -> (a1 * a2, b1 * a2 + b2)
+  match Loop.run (Loop.fold (1.0, 0.0) compose (Loop.map (e -> (0.99, 0.01 * e)) (Loop.fromArray x))) with
+    (_, b) -> b
+
 -- how many elements until the running sum passes a bound: the loop stops there
 countUntil : Float -> PrimitiveArray Float ->{Exception} Nat
 countUntil bound x =
@@ -185,6 +195,7 @@ results = do
     bench "row-variance" m f do rowVariances starts vals,
     bench "csr" m f do csrTimesVector starts vals cols v,
     bench "ema" n f do ema x,
+    bench "ema-fold" n f do emaFold x,
     bench "count-until" n Nat.toText do countUntil 50000.0 x
   ]
 ```
