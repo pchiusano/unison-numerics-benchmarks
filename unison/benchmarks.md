@@ -90,11 +90,11 @@ csrTimesVector starts vals cols v =
   products = Loop.zipWith (*) (rowsOf starts vals) (Loop.read v (rowsOf starts cols))
   Loop.run (Loop.reduce 0.0 (+) (Loop.reduce 0.0 (+) products))
 
--- an exponential moving average: a fold of any function
+-- an exponential moving average: a left fold of any function
 ema : PrimitiveArray Float ->{Exception} Float
 ema x =
   use Float * +
-  Loop.run (Loop.fold 0.0 (s e -> s * 0.99 + e * 0.01) (Loop.fromArray x))
+  Loop.run (Loop.foldLeft 0.0 (s e -> s * 0.99 + e * 0.01) (Loop.fromArray x))
 
 -- how many elements until the running sum passes a bound: the loop stops there
 countUntil : Float -> PrimitiveArray Float ->{Exception} Nat

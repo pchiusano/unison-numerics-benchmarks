@@ -27,7 +27,7 @@ Apple M6, Darwin 27.2.0; a build of `unison` with `Loop` ([6e3714483](https://gi
 | min, max and sum (10M) | **[1x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L54)** | [2.1x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L61) | [4.2x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L101) | 1.41 ms |
 | variance of each of 1M ragged rows, summed | **[1x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L80)** | [4.0x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L65) | [2.7x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L106) | 16.0 ms |
 | sparse matrix (CSR) times a vector, summed | **[1x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L87)** | [2.8x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L72) | [3.2x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L112) | 13.4 ms |
-| exponential moving average (`fold`, 10M) | **[1x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L94)** | [19.1x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L76) <sup>1</sup> | none | 11.4 ms |
+| exponential moving average (`foldLeft`, 10M) | **[1x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L94)** | [19.1x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L76) <sup>1</sup> | none | 11.4 ms |
 | elements until the running sum passes 50,000 (10M) | **[1x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L100)** | [99.5x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L84) | [287x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L117) | 57.0 µs |
 
 <sup>1</sup> a Python loop: NumPy has no vectorized form of this recurrence
@@ -58,7 +58,7 @@ differs in its last digits), which `scripts/regenerate.py` checks.
 - **Sparse matrix times a vector**: NumPy gathers `v[cols]`, multiplies into a new array and
   sums by row (`bincount`); Arrow takes, multiplies and groups. The loop reads each nonzero
   and its column's element where it adds them up.
-- **A `fold` of any function**: `s = 0.99 s + 0.01 x` has no vectorized form in NumPy
+- **A `foldLeft` of any function**: `s = 0.99 s + 0.01 x` has no vectorized form in NumPy
   (SciPy's `lfilter` would be one, for this recurrence only) or in Arrow; the loop compiles
   the function and runs it at the speed of its chain of multiplies and adds.
 - **A loop that stops**: NumPy and Arrow compute the whole running sum and then search it;
