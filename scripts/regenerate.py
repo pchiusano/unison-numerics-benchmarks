@@ -121,8 +121,8 @@ def link(path, name):
 
 def table(results):
     lines = [
-        "| Benchmark | " + " | ".join(title for _, title in COLUMNS) + " |",
-        "| --- |" + " ---: |" * len(COLUMNS),
+        "| Benchmark | " + " | ".join(title for _, title in COLUMNS) + " | Fastest time |",
+        "| --- |" + " ---: |" * (len(COLUMNS) + 1),
     ]
     notes = []
     for key, label, *names in ROWS:
@@ -134,7 +134,7 @@ def table(results):
                 cells.append("none")
                 continue
             path = UNISON_FILE if lib == "unison" else PYTHON_FILE
-            cell = f"[{show_time(times[lib])} ({show_ratio(times[lib] / fastest)})]({link(path, name)})"
+            cell = f"[{show_ratio(times[lib] / fastest)}]({link(path, name)})"
             if (key, lib) in NOTES:
                 notes.append(NOTES[(key, lib)])
                 cell += f" <sup>{len(notes)}</sup>"
@@ -143,7 +143,7 @@ def table(results):
             if times[lib] == fastest:
                 cell = f"**{cell}**"
             cells.append(cell)
-        lines.append(f"| {label} | " + " | ".join(cells) + " |")
+        lines.append(f"| {label} | " + " | ".join(cells) + f" | {show_time(fastest)} |")
     lines.append("")
     lines += [f"<sup>{i}</sup> {note}  " for i, note in enumerate(notes, 1)]
     return "\n".join(lines).rstrip()

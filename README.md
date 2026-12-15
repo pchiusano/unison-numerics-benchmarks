@@ -11,24 +11,24 @@ calls a library written for that one operation, for comparison.
 
 ## Results
 
-Each cell is the time of one run and, in parentheses, its ratio to the fastest (1x); each
-links to the code that ran.
+Each cell is a run's time as a multiple of the fastest of the three (1x, in bold), and
+links to the code that ran; the last column is the fastest time.
 
 <!-- machine:start -->
 Apple M6, Darwin 27.2.0; a build of `unison` with `Loop` ([6e3714483](https://github.com/pchiusano/unison/commit/6e37144837c26049496b12c0171223bcf4172aee)) with `UNISON_JIT=on`; Python 3.15.2, NumPy 2.5.5, pyarrow 26.0.1. One thread everywhere.
 <!-- machine:end -->
 
 <!-- table:start -->
-| Benchmark | Unison `Loop` | NumPy | Arrow |
-| --- | ---: | ---: | ---: |
-| filter, map, sum (10M) | **[2.21 ms (1x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L40)** | [7.70 ms (3.5x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L51) | [6.99 ms (3.2x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L91) |
-| filter, map, sum (1,000) | **[1.45 µs (1x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L40)** | [1.61 µs (1.1x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L51) | [52.6 µs (36.3x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L91) |
-| dot product (10M) | [1.37 ms (1.3x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L46) | **[1.09 ms (1x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L57)** | [3.62 ms (3.3x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L97) |
-| min, max and sum (10M) | **[1.41 ms (1x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L54)** | [2.96 ms (2.1x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L61) | [5.94 ms (4.2x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L101) |
-| variance of each of 1M ragged rows, summed | **[16.0 ms (1x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L80)** | [64.7 ms (4.0x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L65) | [43.4 ms (2.7x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L106) |
-| sparse matrix (CSR) times a vector, summed | **[13.4 ms (1x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L87)** | [37.2 ms (2.8x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L72) | [43.6 ms (3.2x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L112) |
-| exponential moving average (`fold`, 10M) | **[11.4 ms (1x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L94)** | [217 ms (19.1x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L76) <sup>1</sup> | none |
-| elements until the running sum passes 50,000 (10M) | **[57.0 µs (1x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L100)** | [5.67 ms (99.5x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L84) | [16.4 ms (287x)](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L117) |
+| Benchmark | Unison `Loop` | NumPy | Arrow | Fastest time |
+| --- | ---: | ---: | ---: | ---: |
+| filter, map, sum (10M) | **[1x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L40)** | [3.5x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L51) | [3.2x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L91) | 2.21 ms |
+| filter, map, sum (1,000) | **[1x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L40)** | [1.1x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L51) | [36.3x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L91) | 1.45 µs |
+| dot product (10M) | [1.3x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L46) | **[1x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L57)** | [3.3x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L97) | 1.09 ms |
+| min, max and sum (10M) | **[1x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L54)** | [2.1x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L61) | [4.2x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L101) | 1.41 ms |
+| variance of each of 1M ragged rows, summed | **[1x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L80)** | [4.0x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L65) | [2.7x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L106) | 16.0 ms |
+| sparse matrix (CSR) times a vector, summed | **[1x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L87)** | [2.8x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L72) | [3.2x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L112) | 13.4 ms |
+| exponential moving average (`fold`, 10M) | **[1x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L94)** | [19.1x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L76) <sup>1</sup> | none | 11.4 ms |
+| elements until the running sum passes 50,000 (10M) | **[1x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/unison/benchmarks.md?plain=1#L100)** | [99.5x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L84) | [287x](https://github.com/pchiusano/unison-numerics-benchmarks/blob/main/python/benchmarks.py#L117) | 57.0 µs |
 
 <sup>1</sup> a Python loop: NumPy has no vectorized form of this recurrence
 <!-- table:end -->
