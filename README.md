@@ -54,11 +54,16 @@ to one, as Unison's loops are.
   multiplies into a new array, then sums it. For later work, Unison's optimizer might recognize common shapes like this and run with BLAS where available.
 - **Min, max and sum**: NumPy reads the array three times (`min`, `max`, `sum`); the `Loop` version is
   one `reduce` of a triple, fused and fully unboxed.
-- **Ragged rows**: each row's mean, subtracted from its elements, the squares summed. NumPy
-  does it with `bincount` over the rows' numbers (a pass for the sums, an array of the means
-  for each element, another for the deviations, another `bincount`), Arrow with a group-by.
-  The `Loop` is two loops over each row, nested in the loop over the rows, with nothing in
-  between.
+- **Ragged rows**: each row's variance (its mean, subtracted from its elements, the squares
+  averaged), summed over the rows. NumPy works on whole arrays, using `row_of`, the row number
+  of each element: a `bincount` adds each element into its row's sum, `means[row_of]` copies
+  each row's mean out to all its elements, a subtraction and a square make two more arrays the
+  size of the data, and a second `bincount` adds the squares up by row. Arrow builds a table of
+  each element's row number and value and aggregates it with `group_by(...).aggregate(variance)`,
+  a hash aggregation that looks up each element's row in a hash table, since it doesn't know
+  that a row's elements are next to each other. The `Loop` version is one nested loop: for each
+  row, a loop over its elements for the mean, then a second over the same elements (still in
+  cache) for the squares. It reads the data from memory once and materializes nothing.
 - **Sparse matrix times a vector**: NumPy gathers `v[cols]`, multiplies into a new array and
   sums by row (`bincount`); Arrow takes, multiplies and groups. The `Loop` reads each nonzero
   and its column's element where it adds them up.
