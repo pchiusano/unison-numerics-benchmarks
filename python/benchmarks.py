@@ -60,6 +60,34 @@ size_b = x_of(idx + 1)
 kind_a, size_a_a, size_b_a = pa.array(kind), pa.array(size_a), pa.array(size_b)
 
 
+# the same shapes as Python objects, a class for each kind, as a program would have them
+class Circle:
+    __slots__ = ("r",)
+
+    def __init__(self, r):
+        self.r = r
+
+
+class Rect:
+    __slots__ = ("w", "h")
+
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+
+
+class Triangle:
+    __slots__ = ("b", "h")
+
+    def __init__(self, b, h):
+        self.b, self.h = b, h
+
+
+shape_objects = [
+    Circle(a) if k == 0 else Rect(a, b) if k == 1 else Triangle(a, b)
+    for k, a, b in zip(kind.tolist(), size_a.tolist(), size_b.tolist())
+]
+
+
 # The benchmarks: NumPy
 
 
@@ -149,6 +177,47 @@ def pa_csr_times_vector():
     return pc.sum(t.group_by("r").aggregate([("p", "sum")])["p_sum"]).as_py()
 
 
+def shape_columns(shapes):
+    """The shapes as columns: which kind, then the sizes (0.0 where a kind has no second)."""
+    kinds, first, second = [], [], []
+    for s in shapes:
+        t = type(s)
+        if t is Circle:
+            kinds.append(0)
+            first.append(s.r)
+            second.append(0.0)
+        elif t is Rect:
+            kinds.append(1)
+            first.append(s.w)
+            second.append(s.h)
+        else:
+            kinds.append(2)
+            first.append(s.b)
+            second.append(s.h)
+    return kinds, first, second
+
+
+def np_total_area_converted(shapes):
+    kinds, first, second = shape_columns(shapes)
+    k = np.array(kinds, dtype=np.int8)
+    a = np.array(first, dtype=np.float64)
+    b = np.array(second, dtype=np.float64)
+    areas = np.where(k == 0, 3.14159 * a * a, np.where(k == 1, a * b, 0.5 * a * b))
+    return float(areas.sum())
+
+
+def pa_total_area_converted(shapes):
+    kinds, first, second = shape_columns(shapes)
+    k = pa.array(kinds, type=pa.int8())
+    a = pa.array(first, type=pa.float64())
+    b = pa.array(second, type=pa.float64())
+    circle = pc.multiply(pc.multiply(a, 3.14159), a)
+    rect = pc.multiply(a, b)
+    triangle = pc.multiply(pc.multiply(a, 0.5), b)
+    areas = pc.if_else(pc.equal(k, 0), circle, pc.if_else(pc.equal(k, 1), rect, triangle))
+    return pc.sum(areas).as_py()
+
+
 def pa_total_area():
     circle = pc.multiply(pc.multiply(size_a_a, 3.14159), size_a_a)
     rect = pc.multiply(size_a_a, size_b_a)
@@ -194,6 +263,7 @@ benchmarks = {
     "clipped-ema": (n, lambda: py_clipped_ema(x), None),
     "ema-closed": (n, lambda: np_ema_chunked(x), None),
     "shapes": (n, np_total_area, pa_total_area),
+    "shapes-converted": (n, lambda: np_total_area_converted(shape_objects), lambda: pa_total_area_converted(shape_objects)),
     "count-until": (n, lambda: np_count_until(50000.0, x), lambda: pa_count_until(50000.0, x_a)),
 }
 

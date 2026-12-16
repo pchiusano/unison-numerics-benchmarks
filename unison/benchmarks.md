@@ -146,6 +146,15 @@ area = cases
 totalArea : ImmutableArray Shape ->{Exception} Float
 totalArea shapes = Loop.run (Loop.reduce 0.0 (Float.+) (Loop.map area (Loop.fromBoxedArray shapes)))
 
+-- a new array of the same values: it has no columns yet, so the first run that reads it lays
+-- it out again (copying it is a pass over its 10M pointers)
+freshCopy : ImmutableArray a ->{IO, Exception} ImmutableArray a
+freshCopy a =
+  n = ImmutableArray.size a
+  m = IO.array n
+  ImmutableArray.copyTo! m 0 a 0 n
+  MutableArray.freeze! m
+
 -- how many elements until the running sum passes a bound: the loop stops there
 countUntil : Float -> PrimitiveArray Float ->{Exception} Nat
 countUntil bound x =
@@ -250,6 +259,7 @@ results = do
     bench "ema-fold" n f do emaFold x,
     bench "ema-closed" n f do emaChunked weights x,
     bench "shapes" n f do totalArea shapes,
+    bench "shapes-converted" n f do totalArea (freshCopy shapes),
     bench "count-until" n Nat.toText do countUntil 50000.0 x
   ]
 ```

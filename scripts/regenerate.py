@@ -44,6 +44,7 @@ ROWS = [
     ("ema-fold", "exponential moving average, linear, as a `fold` of affine maps (10M)", "emaFold", None, None),
     ("ema-closed", "the same by its closed form: a dot product with fixed weights per chunk (10M)", "emaChunked", "np_ema_chunked", None),
     ("shapes", "total area of 10M shapes, a sum type (`readBoxed`)", "totalArea", "np_total_area", "pa_total_area"),
+    ("shapes-converted", "The same, but include the original conversion to columnar form", "freshCopy", "np_total_area_converted", "pa_total_area_converted"),
     ("count-until", "elements until the running sum passes 50,000 (10M)", "countUntil", "np_count_until", "pa_count_until"),
 ]
 # cells with a note after them
@@ -52,6 +53,9 @@ NOTES = {
     ("ema-closed", "numpy"): "the closed form of a linear recurrence, in chunks of 65,536 elements",
     ("shapes", "numpy"): "given the shapes as columns (a kind and two sizes); Unison is given an array of `Shape` values",
     ("shapes", "arrow"): "given the shapes as columns (a kind and two sizes); Unison is given an array of `Shape` values",
+    ("shapes-converted", "unison"): "each run reads a new copy of the array of `Shape` values, which it lays out as columns again",
+    ("shapes-converted", "numpy"): "each run starts from a list of Python objects (a class for each kind) and builds the columns",
+    ("shapes-converted", "arrow"): "each run starts from a list of Python objects (a class for each kind) and builds the columns",
 }
 COLUMNS = [("unison", "Unison `Loop`"), ("numpy", "NumPy"), ("arrow", "Arrow")]
 
