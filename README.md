@@ -1,13 +1,8 @@
 # Unison numerics benchmarks
 
-Pipelines over arrays of numbers written three ways, with Unison's `Loop`, with
+Functions over arrays of numbers written three ways, with Unison's `Loop`, with
 [NumPy](https://numpy.org) and with [Apache Arrow](https://arrow.apache.org/docs/python/compute.html)
-(`pyarrow.compute`), on the same data, each the way its documentation would have it.
-
-A `Loop` is a description of a pipeline (maps, filters, zips, reductions, nested rows, folds,
-early exits) that the runtime compiles into one loop with no arrays between its steps. The
-benchmarks were picked to show where that does well, with one (the dot product) where NumPy
-calls a library written for that one operation, for comparison.
+(`pyarrow.compute`), on the same data.
 
 ## Results
 
@@ -40,34 +35,33 @@ untimed for 2 s (so that the JIT has compiled it), then at least 4 times and for
 at least 1 s. The three sides compute the same results (a sum in another order
 differs in its last digits), which `scripts/regenerate.py` checks.
 
-## What each shows
+## Notes on performance
 
-- **filter, map, sum**: NumPy and Arrow make an array for each step (the mask, the kept
-  elements, each arithmetic result); the loop makes none, and reads the input once.
+- **filter, map, sum**: NumPy and Arrow make intermediate arrays for each step (the mask, the kept
+  elements, each arithmetic result), resulting in more memory traffic, often the bottleneck for simple arithmetic loops. The `Loop` type doesn't materialize any intermediate arrays and reads the input once.
 - **On 1,000 elements** the loop's cost of a run (finding the compiled program for the
   pipeline's shape, binding its values) is about NumPy's for its four calls; Arrow's calls
   cost more.
-- **The dot product**: NumPy's is BLAS (`np.dot`), one pass at the memory's speed. Arrow
-  multiplies into a new array, then sums it.
-- **Min, max and sum**: NumPy reads the array three times (`min`, `max`, `sum`); the loop is
-  one `reduce` of a triple.
+- **The dot product**: NumPy is a bit faster here since it uses BLAS (`np.dot`), one pass at the memory's speed. Arrow
+  multiplies into a new array, then sums it. For later work, Unison's optimizer might recognize common shapes like this and run with BLAS where available.
+- **Min, max and sum**: NumPy reads the array three times (`min`, `max`, `sum`); the `Loop` version is
+  one `reduce` of a triple, fused and fully unboxed.
 - **Ragged rows**: each row's mean, subtracted from its elements, the squares summed. NumPy
   does it with `bincount` over the rows' numbers (a pass for the sums, an array of the means
   for each element, another for the deviations, another `bincount`), Arrow with a group-by.
-  The loop is two loops over each row, nested in the loop over the rows, with nothing in
+  The `Loop` is two loops over each row, nested in the loop over the rows, with nothing in
   between.
 - **Sparse matrix times a vector**: NumPy gathers `v[cols]`, multiplies into a new array and
-  sums by row (`bincount`); Arrow takes, multiplies and groups. The loop reads each nonzero
+  sums by row (`bincount`); Arrow takes, multiplies and groups. The `Loop` reads each nonzero
   and its column's element where it adds them up.
-- **A `foldLeft` of any function**: `s = 0.99 s + 0.01 x` has no vectorized form in NumPy
-  (SciPy's `lfilter` would be one, for this recurrence only) or in Arrow; the loop compiles
-  the function and runs it at the speed of its chain of multiplies and adds.
-- **A `fold` of an associative function**: the same average, each step an affine map
-  `s -> 0.99 s + 0.01 x` and the maps composed. Composition is associative, so it is a
-  `fold`, which combines each block of 8 elements as a tree and carries the running value
-  from block to block, where `foldLeft` carries it from element to element.
+- **Exponential moving average as a `foldLeft`**: `s = 0.99 s + 0.01 x` has no vectorized form in NumPy
+  (SciPy's `lfilter` would be one, for this recurrence only) or in Arrow; the `Loop` compiles
+  the function and runs it at the speed of its chain of multiplies and adds. 
+- **A `fold` of an associative function**: the same moving average, done with an associative operation
+  that composes the linear mapping `s -> 0.99 s + 0.01 x`. Since composition is associative, it can be
+  done with `fold`, which works in blocks of 8 elements using SIMD, unlike `foldLeft` which is strictly left-to-right.
 - **A loop that stops**: NumPy and Arrow compute the whole running sum and then search it;
-  the loop stops at the element where the sum passes (1% of the way in).
+  the loop stops at the element where the sum passes (1% of the way in). A manual loop over chunks in Python can stop early and is within 1.4x of `Loop`.
 
 ## Running them
 
