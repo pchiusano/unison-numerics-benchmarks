@@ -54,19 +54,17 @@ to one, as Unison's loops are.
   multiplies into a new array, then sums it. For later work, Unison's optimizer might recognize common shapes like this and run with BLAS where available.
 - **Min, max and sum**: NumPy reads the array three times (`min`, `max`, `sum`); the `Loop` version is
   one `reduce` of a triple, fused and fully unboxed.
-- **Ragged rows**: each row's variance (its mean, subtracted from its elements, the squares
-  averaged), summed over the rows. NumPy works on whole arrays, using `row_of`, the row number
-  of each element: a `bincount` adds each element into its row's sum, `means[row_of]` copies
-  each row's mean out to all its elements, a subtraction and a square make two more arrays the
-  size of the data, and a second `bincount` adds the squares up by row. Arrow builds a table of
-  each element's row number and value and aggregates it with `group_by(...).aggregate(variance)`,
-  a hash aggregation that looks up each element's row in a hash table, since it doesn't know
-  that a row's elements are next to each other. The `Loop` version is one nested loop: for each
-  row, a loop over its elements for the mean, then a second over the same elements (still in
-  cache) for the squares. It reads the data from memory once and materializes nothing.
-- **Sparse matrix times a vector**: NumPy gathers `v[cols]`, multiplies into a new array and
-  sums by row (`bincount`); Arrow takes, multiplies and groups. The `Loop` reads each nonzero
-  and its column's element where it adds them up.
+- **Ragged rows**: each row's variance, summed. NumPy has to make a few passes and
+  materialize intermediate arrays. Arrow has no aggregate over each list of a list array, so it
+  flattens the rows and groups by row number, hashing each element's row. The `Loop` version is
+  one nested loop: for each row, a loop over its elements for the mean, then a second over the
+  same elements (still in cache) for the squares. It reads the data from memory once and
+  materializes nothing.
+- **Sparse matrix times a vector**: NumPy and Arrow make a few passes and materialize
+  intermediate arrays (the vector's element for each nonzero, then the products), then sum by
+  row, NumPy with a pass that adds each product into its row, Arrow with a group-by. The `Loop`
+  version is one nested loop: for each row, each nonzero times the vector's element at its
+  column, added up as it goes.
 - **A nonlinear moving average**: `s = s + 0.01 * clamp(x - s, -0.1, 0.1)`, a moving average
   whose step is clipped so that an outlier can only move it so far. It isn't linear, so it has
   no closed form and no vectorized form in NumPy or Arrow: NumPy's side is a Python loop. The
