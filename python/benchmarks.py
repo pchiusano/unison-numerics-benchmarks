@@ -105,15 +105,19 @@ def np_min_max_sum(a):
     return (float(a.min()), float(a.max()), float(a.sum()))
 
 
+# Sums over each row with np.add.reduceat, which adds up contiguous segments given where each
+# starts (no row is empty). It is several times faster here than np.bincount over each
+# element's row number, the other usual way.
+
+
 def np_row_variances():
-    sums = np.bincount(row_of, weights=vals, minlength=r)
-    means = sums / lengths_f
-    d = vals - means[row_of]
-    return float((np.bincount(row_of, weights=d * d, minlength=r) / lengths_f).sum())
+    means = np.add.reduceat(vals, starts[:-1]) / lengths_f
+    d = vals - np.repeat(means, lengths)
+    return float((np.add.reduceat(d * d, starts[:-1]) / lengths_f).sum())
 
 
 def np_csr_times_vector():
-    return float(np.bincount(row_of, weights=vals * v[cols], minlength=r).sum())
+    return float(np.add.reduceat(vals * v[cols], starts[:-1]).sum())
 
 
 def py_clipped_ema(a):
