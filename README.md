@@ -62,7 +62,7 @@ to one, as Unison's loops are.
 - **Sparse matrix times a vector**: NumPy gathers `v[cols]`, multiplies into a new array and
   sums by row (`bincount`); Arrow takes, multiplies and groups. The `Loop` reads each nonzero
   and its column's element where it adds them up.
-- **A nonlinear moving average**: `s = s + 0.01 clamp(x - s, -0.1, 0.1)`, a moving average
+- **A nonlinear moving average**: `s = s + 0.01 * clamp(x - s, -0.1, 0.1)`, a moving average
   whose step is clipped so that an outlier can only move it so far. It isn't linear, so it has
   no closed form and no vectorized form in NumPy or Arrow: NumPy's side is a Python loop. The
   `Loop` is a `foldLeft`, which compiles the step and runs at the speed of its chain of
