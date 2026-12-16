@@ -192,7 +192,7 @@ benchmarks = {
     "row-variance": (m, np_row_variances, pa_row_variances),
     "csr": (m, np_csr_times_vector, pa_csr_times_vector),
     "clipped-ema": (n, lambda: py_clipped_ema(x), None),
-    "ema-fold": (n, lambda: np_ema_chunked(x), None),
+    "ema-closed": (n, lambda: np_ema_chunked(x), None),
     "shapes": (n, np_total_area, pa_total_area),
     "count-until": (n, lambda: np_count_until(50000.0, x), lambda: pa_count_until(50000.0, x_a)),
 }

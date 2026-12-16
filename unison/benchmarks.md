@@ -112,6 +112,26 @@ emaFold x =
   match Loop.run (Loop.fold (1.0, 0.0) compose (Loop.map (e -> (0.99, 0.01 * e)) (Loop.fromArray x))) with
     (_, b) -> b
 
+-- the same average by its closed form, as NumPy's side has it: over a chunk of k elements
+-- the average goes from s to 0.99^k s + sum_j w_(C-k+j) e_j, where w_i = 0.01 * 0.99^(C-1-i)
+-- are fixed weights (computed once, outside the timing). So each chunk is a dot product
+-- with the weights, and a left fold over the chunks' results carries the average
+emaChunked : PrimitiveArray Float -> PrimitiveArray Float ->{Exception} Float
+emaChunked weights x =
+  use Nat * + /
+  c = PrimitiveArray.size weights
+  n = PrimitiveArray.size x
+  chunks = Loop.range 0 (Nat.drop (n + c) 1 / c)
+  start = Loop.map (i -> i * c) chunks
+  len = Loop.map (s -> if Nat.drop n s < c then Nat.drop n s else c) start
+  js = Loop.expand len
+  elements = Loop.read x (Loop.zipWith (+) (Loop.broadcast start js) js)
+  w = Loop.read weights (Loop.zipWith (+) (Loop.broadcast (Loop.map (k -> Nat.drop c k) len) js) js)
+  dots = Loop.reduce 0.0 (Float.+) (Loop.zipWith (Float.*) elements w)
+  decays = Loop.map (k -> Float.pow 0.99 (Nat.toFloat k)) len
+  step s = cases (d, decay) -> decay Float.* s Float.+ d
+  Loop.run (Loop.foldLeft 0.0 step (Loop.zipWith (d k -> (d, k)) dots decays))
+
 type Shape = Circle Float | Rect Float Float | Triangle Float Float
 
 area : Shape -> Float
@@ -215,6 +235,8 @@ results = do
   cols = natsBy m (j -> Nat.mod (j * 7919) 1000000)
   v = floatsBy 1000000 (i -> xOf (i + 777))
   shapes = Loop.run (Loop.collectBoxed (Loop.map shapeOf (Loop.range 0 n)))
+  -- the closed form's weights, for chunks of 65,536
+  weights = floatsBy 65536 (j -> 0.01 Float.* Float.pow 0.99 (Nat.toFloat (Nat.drop 65535 j)))
   f = Float.toText
   -- (the first pipeline timed takes longer, the collector's doing: not a row)
   _ = bench "" n f do Loop.run (Loop.reduce 0.0 (Float.+) (Loop.fromArray x))
@@ -226,6 +248,7 @@ results = do
     bench "csr" m f do csrTimesVector starts vals cols v,
     bench "clipped-ema" n f do clippedEma x,
     bench "ema-fold" n f do emaFold x,
+    bench "ema-closed" n f do emaChunked weights x,
     bench "shapes" n f do totalArea shapes,
     bench "count-until" n Nat.toText do countUntil 50000.0 x
   ]

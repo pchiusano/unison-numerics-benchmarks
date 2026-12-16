@@ -41,14 +41,15 @@ ROWS = [
     ("row-variance", "variance of each of 1M ragged rows, summed", "rowVariances", "np_row_variances", "pa_row_variances"),
     ("csr", "sparse matrix (CSR) times a vector, summed", "csrTimesVector", "np_csr_times_vector", "pa_csr_times_vector"),
     ("clipped-ema", "moving average with a clipped step, nonlinear (`foldLeft`, 10M)", "clippedEma", "py_clipped_ema", None),
-    ("ema-fold", "exponential moving average, linear (`fold` of affine maps, 10M)", "emaFold", "np_ema_chunked", None),
+    ("ema-fold", "exponential moving average, linear, as a `fold` of affine maps (10M)", "emaFold", None, None),
+    ("ema-closed", "the same by its closed form: a dot product with fixed weights per chunk (10M)", "emaChunked", "np_ema_chunked", None),
     ("shapes", "total area of 10M shapes, a sum type (`readBoxed`)", "totalArea", "np_total_area", "pa_total_area"),
     ("count-until", "elements until the running sum passes 50,000 (10M)", "countUntil", "np_count_until", "pa_count_until"),
 ]
 # cells with a note after them
 NOTES = {
     ("clipped-ema", "numpy"): "a Python loop: NumPy has no vectorized form of this recurrence",
-    ("ema-fold", "numpy"): "chunks of 65,536 elements, each a dot product with fixed weights: the closed form of a linear recurrence",
+    ("ema-closed", "numpy"): "the closed form of a linear recurrence, in chunks of 65,536 elements",
     ("shapes", "numpy"): "given the shapes as columns (a kind and two sizes); Unison is given an array of `Shape` values",
     ("shapes", "arrow"): "given the shapes as columns (a kind and two sizes); Unison is given an array of `Shape` values",
 }
