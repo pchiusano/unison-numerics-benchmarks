@@ -55,8 +55,8 @@ to one, as Unison's loops are.
 - **Min, max and sum**: NumPy reads the array three times (`min`, `max`, `sum`); the `Loop` version is
   one `reduce` of a triple, fused and fully unboxed.
 - **Ragged rows**: each row's variance, summed. NumPy has to make a few passes and
-  materialize intermediate arrays. Arrow has no aggregate over each list of a list array, so it
-  flattens the rows and groups by row number, hashing each element's row. The `Loop` version is
+  materialize intermediate arrays. The Arrow version uses a `group_by` + `aggregate`, which has to
+  hash every element's row number and materialize an intermediate hash table.[^segments] The `Loop` version is
   one nested loop: for each row, a loop over its elements for the mean, then a second over the
   same elements (still in cache) for the squares. It reads the data from memory once and
   materializes nothing.
@@ -125,3 +125,7 @@ from the results. Run on a quiet machine: nothing else building or running.
 ## License
 
 [MIT](LICENSE)
+
+[^segments]: Arrow's C++ engine (Acero) supports aggregating over segments already assumed to be
+    contiguous (an aggregate node's `segment_keys`), which would avoid the hash table, but pyarrow
+    doesn't expose it: its aggregate node takes only hash `keys`.
