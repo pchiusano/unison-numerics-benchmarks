@@ -2,7 +2,7 @@
 
 Functions over arrays of numbers written three ways, with Unison's `Loop`, with
 [NumPy](https://numpy.org) and with [Apache Arrow](https://arrow.apache.org/docs/python/compute.html)
-(`pyarrow.compute`), on the same data.
+(using `pyarrow.compute`), on the same data.
 
 ## Results
 
