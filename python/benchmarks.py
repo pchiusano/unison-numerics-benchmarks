@@ -7,12 +7,20 @@ same way: untimed for 2 s, then at least 4 times and for at least 1 s.
 """
 
 import json
+import os
 import sys
 import time
 
-import numpy as np
-import pyarrow as pa
-import pyarrow.compute as pc
+# One thread, as the Unison side has: the BLAS behind NumPy (Accelerate, OpenBLAS) and
+# Arrow's thread pool otherwise use every core. (Set before the imports, which read them.)
+for var in ("VECLIB_MAXIMUM_THREADS", "OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ[var] = "1"
+
+import numpy as np  # noqa: E402
+import pyarrow as pa  # noqa: E402
+import pyarrow.compute as pc  # noqa: E402
+
+pa.set_cpu_count(1)
 
 
 def x_of(i):
@@ -44,6 +52,13 @@ vals_a, cols_a, v_a = pa.array(vals), pa.array(cols), pa.array(v)
 rows_a = pa.ListArray.from_arrays(pa.array(starts.astype(np.int32)), vals_a)
 row_of_a = pa.array(row_of)
 
+# ten million shapes (a circle, a rectangle or a triangle), as columns: which kind, then
+# the sizes (a circle uses only the first)
+kind = ((idx * 7919) % 3).astype(np.int8)
+size_a = x
+size_b = x_of(idx + 1)
+kind_a, size_a_a, size_b_a = pa.array(kind), pa.array(size_a), pa.array(size_b)
+
 
 # The benchmarks: NumPy
 
@@ -73,12 +88,32 @@ def np_csr_times_vector():
     return float(np.bincount(row_of, weights=vals * v[cols], minlength=r).sum())
 
 
-def py_ema(a):
+def py_clipped_ema(a):
     # NumPy has no vectorized form of this recurrence: a loop over the elements
     s = 0.0
     for e in a.tolist():
-        s = s * 0.99 + e * 0.01
+        s = s + 0.01 * max(-0.1, min(0.1, e - s))
     return s
+
+
+EMA_CHUNK = 65536
+EMA_WEIGHTS = 0.01 * 0.99 ** np.arange(EMA_CHUNK - 1, -1, -1, dtype=np.float64)
+
+
+def np_ema_chunked(a):
+    # s -> 0.99 s + 0.01 e is linear, so a chunk b of k elements takes s to
+    # 0.99^k s + sum_j 0.01 * 0.99^(k-1-j) b_j: a dot product with fixed weights
+    s = 0.0
+    for i in range(0, len(a), EMA_CHUNK):
+        b = a[i : i + EMA_CHUNK]
+        k = len(b)
+        s = 0.99**k * s + float(np.dot(EMA_WEIGHTS[EMA_CHUNK - k :], b))
+    return s
+
+
+def np_total_area():
+    areas = np.where(kind == 0, 3.14159 * size_a * size_a, np.where(kind == 1, size_a * size_b, 0.5 * size_a * size_b))
+    return float(areas.sum())
 
 
 def np_count_until(bound, a):
@@ -112,6 +147,14 @@ def pa_row_variances():
 def pa_csr_times_vector():
     t = pa.table({"r": row_of_a, "p": pc.multiply(vals_a, pc.take(v_a, cols_a))})
     return pc.sum(t.group_by("r").aggregate([("p", "sum")])["p_sum"]).as_py()
+
+
+def pa_total_area():
+    circle = pc.multiply(pc.multiply(size_a_a, 3.14159), size_a_a)
+    rect = pc.multiply(size_a_a, size_b_a)
+    triangle = pc.multiply(pc.multiply(size_a_a, 0.5), size_b_a)
+    areas = pc.if_else(pc.equal(kind_a, 0), circle, pc.if_else(pc.equal(kind_a, 1), rect, triangle))
+    return pc.sum(areas).as_py()
 
 
 def pa_count_until(bound, a):
@@ -148,9 +191,9 @@ benchmarks = {
     "min-max-sum": (n, lambda: np_min_max_sum(x), lambda: pa_min_max_sum(x_a)),
     "row-variance": (m, np_row_variances, pa_row_variances),
     "csr": (m, np_csr_times_vector, pa_csr_times_vector),
-    "ema": (n, lambda: py_ema(x), None),
-    # (the same recurrence: NumPy has no form of it as a fold of affine maps)
-    "ema-fold": (n, lambda: py_ema(x), None),
+    "clipped-ema": (n, lambda: py_clipped_ema(x), None),
+    "ema-fold": (n, lambda: np_ema_chunked(x), None),
+    "shapes": (n, np_total_area, pa_total_area),
     "count-until": (n, lambda: np_count_until(50000.0, x), lambda: pa_count_until(50000.0, x_a)),
 }
 

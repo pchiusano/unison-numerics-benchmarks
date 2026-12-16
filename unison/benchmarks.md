@@ -29,6 +29,9 @@ Loop.range start stop =
 Loop.fromArray : PrimitiveArray a -> Loop p (Nest One) a
 Loop.fromArray a = Loop.read a (Loop.range 0 (PrimitiveArray.size a))
 
+Loop.fromBoxedArray : ImmutableArray a -> Loop p (Nest One) a
+Loop.fromBoxedArray a = Loop.readBoxed a (Loop.range 0 (ImmutableArray.size a))
+
 Loop.run : Loop () One r ->{Exception} r
 Loop.run l = match Loop.runOptional l with
   Some r -> r
@@ -90,13 +93,16 @@ csrTimesVector starts vals cols v =
   products = Loop.zipWith (*) (rowsOf starts vals) (Loop.read v (rowsOf starts cols))
   Loop.run (Loop.reduce 0.0 (+) (Loop.reduce 0.0 (+) products))
 
--- an exponential moving average: a left fold of any function
-ema : PrimitiveArray Float ->{Exception} Float
-ema x =
-  use Float * +
-  Loop.run (Loop.foldLeft 0.0 (s e -> s * 0.99 + e * 0.01) (Loop.fromArray x))
+-- a moving average whose step is clipped: an element moves it by at most 0.001, so an
+-- outlier can't drag it far. Not linear, so it has no closed form, and isn't a fold of
+-- affine maps: a left fold of any function
+clippedEma : PrimitiveArray Float ->{Exception} Float
+clippedEma x =
+  use Float * + -
+  step s e = s + 0.01 * Float.max -0.1 (Float.min 0.1 (e - s))
+  Loop.run (Loop.foldLeft 0.0 step (Loop.fromArray x))
 
--- the same, as a fold of the steps' affine maps: (a, b) is s -> a s + b, and maps
+-- an exponential moving average, s -> 0.99 s + 0.01 e, as a fold of the steps' affine maps: (a, b) is s -> a s + b, and maps
 -- compose in order. Composition is associative, so it is a Loop.fold, which combines
 -- each block of 8 as a tree and carries the running value once per block
 emaFold : PrimitiveArray Float ->{Exception} Float
@@ -105,6 +111,20 @@ emaFold x =
   compose = cases (a1, b1), (a2, b2) -> (a1 * a2, b1 * a2 + b2)
   match Loop.run (Loop.fold (1.0, 0.0) compose (Loop.map (e -> (0.99, 0.01 * e)) (Loop.fromArray x))) with
     (_, b) -> b
+
+type Shape = Circle Float | Rect Float Float | Triangle Float Float
+
+area : Shape -> Float
+area = cases
+  Circle r -> 3.14159 * r * r
+  Rect w h -> w * h
+  Triangle b h -> 0.5 * b * h
+
+-- the total area of an array of shapes. The run lays the array out as columns of numbers
+-- (which constructor, then its fields) the first time it reads it, and keeps them with the
+-- array; the match in `area` becomes a branch on the constructor
+totalArea : ImmutableArray Shape ->{Exception} Float
+totalArea shapes = Loop.run (Loop.reduce 0.0 (Float.+) (Loop.map area (Loop.fromBoxedArray shapes)))
 
 -- how many elements until the running sum passes a bound: the loop stops there
 countUntil : Float -> PrimitiveArray Float ->{Exception} Nat
@@ -160,6 +180,15 @@ natsBy n f = MutablePrimitiveArray.freeze (Loop.Sink.run (Loop.Sink.collect Muta
 xOf : Nat -> Float
 xOf i = Nat.toFloat (Nat.mod (i Nat.* 7919) 1000003) Float./ 1000003.0
 
+-- shape i: which kind by (i * 7919) mod 3, its sizes x_i and x_(i+1)
+shapeOf : Nat -> Shape
+shapeOf i =
+  use Nat * +
+  match Nat.mod (i * 7919) 3 with
+    0 -> Circle (xOf i)
+    1 -> Rect (xOf i) (xOf (i + 1))
+    _ -> Triangle (xOf i) (xOf (i + 1))
+
 -- where each of r rows starts (and, last, where they end), each row of 1 to 20 elements
 rowStarts : Nat ->{IO, Exception} PrimitiveArray Nat
 rowStarts r =
@@ -185,6 +214,7 @@ results = do
   vals = floatsBy m xOf
   cols = natsBy m (j -> Nat.mod (j * 7919) 1000000)
   v = floatsBy 1000000 (i -> xOf (i + 777))
+  shapes = Loop.run (Loop.collectBoxed (Loop.map shapeOf (Loop.range 0 n)))
   f = Float.toText
   -- (the first pipeline timed takes longer, the collector's doing: not a row)
   _ = bench "" n f do Loop.run (Loop.reduce 0.0 (Float.+) (Loop.fromArray x))
@@ -194,8 +224,9 @@ results = do
     bench "min-max-sum" n (cases (a, b, c) -> f a ++ " " ++ f b ++ " " ++ f c) do minMaxSum x,
     bench "row-variance" m f do rowVariances starts vals,
     bench "csr" m f do csrTimesVector starts vals cols v,
-    bench "ema" n f do ema x,
+    bench "clipped-ema" n f do clippedEma x,
     bench "ema-fold" n f do emaFold x,
+    bench "shapes" n f do totalArea shapes,
     bench "count-until" n Nat.toText do countUntil 50000.0 x
   ]
 ```
