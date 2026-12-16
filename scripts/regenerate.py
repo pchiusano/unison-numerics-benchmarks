@@ -150,7 +150,7 @@ def table(results):
             if (key, lib) in NOTES:
                 if NOTES[(key, lib)] not in notes:
                     notes.append(NOTES[(key, lib)])
-                cell += f" <sup>{notes.index(NOTES[(key, lib)]) + 1}</sup>"
+                cell += f"[^note{notes.index(NOTES[(key, lib)]) + 1}]"
             if not agree(results[lib][key]["value"], results["unison"][key]["value"]):
                 cell += " (a different result!)"
             if times[lib] == fastest:
@@ -158,7 +158,8 @@ def table(results):
             cells.append(cell)
         lines.append(f"| {label} | " + " | ".join(cells) + f" | {show_time(fastest)} |")
     lines.append("")
-    lines += [f"<sup>{i}</sup> {note}  " for i, note in enumerate(notes, 1)]
+    # GitHub Markdown footnotes: shown at the end of the page, each linked from its cells
+    lines += [f"[^note{i}]: {note}" for i, note in enumerate(notes, 1)]
     return "\n".join(lines).rstrip()
 
 
