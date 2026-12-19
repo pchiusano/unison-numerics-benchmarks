@@ -37,6 +37,22 @@ Loop.run l = match Loop.runOptional l with
   Some r -> r
   None -> Exception.raise (Failure (typeLink Loop) "Loop.run: the result is empty" (Any ()))
 
+-- Derived from Loop.transduce, as in the branch's Loop/library.u; the runtime compiles
+-- each as fast as a builtin.
+Loop.map : (a -> b) -> Loop p d a -> Loop p d b
+Loop.map f = Loop.transduce () (_ x -> Loop.Step.Emit () (f x))
+
+Loop.filter : (a -> Boolean) -> Loop p d a -> Loop p d a
+Loop.filter keep = Loop.transduce () (_ x -> if keep x then Loop.Step.Emit () x else Loop.Step.Skip ())
+
+Loop.takeThrough : (a -> Boolean) -> Loop p d a -> Loop p d a
+Loop.takeThrough p = Loop.transduce () (_ x -> if p x then Loop.Step.Last x else Loop.Step.Emit () x)
+
+Loop.scanLeft : b -> (b -> a -> b) -> Loop p d a -> Loop p d b
+Loop.scanLeft z f =
+  both s = Loop.Step.Emit s s
+  Loop.transduce z (s x -> both (f s x))
+
 -- The benchmarks
 
 -- the sum of (3x + 1)^2 over the elements greater than 0.5
